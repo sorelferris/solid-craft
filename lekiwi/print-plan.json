@@ -1,0 +1,34 @@
+{
+  "name": "LeKiwi-X2D",
+  "project": "LeKiwi-X2D.3mf",
+  "plates": [
+    {
+      "number": 1,
+      "name": "下底板",
+      "seconds": 12448,
+      "grams": 117.79,
+      "task_names": ["LeKiwi-X2D_Lower base plate"]
+    },
+    {
+      "number": 2,
+      "name": "上底板",
+      "seconds": 12229,
+      "grams": 113.62,
+      "task_names": ["LeKiwi-X2D_Upper base plate"]
+    },
+    {
+      "number": 3,
+      "name": "电机座与控制板座",
+      "seconds": 7625,
+      "grams": 44.95,
+      "task_names": ["LeKiwi-X2D_Motor and controller mounts"]
+    },
+    {
+      "number": 4,
+      "name": "轮毂",
+      "seconds": 5558,
+      "grams": 31.49,
+      "task_names": ["LeKiwi-X2D_Wheel hubs - supports"]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bambu-status"
+version = "0.1.0"
+description = "Standalone terminal monitor for Bambu Lab printers on the local network"
+readme = "README-bambu-status.md"
+requires-python = ">=3.10"
+dependencies = []
+classifiers = [
+    "Environment :: Console :: Curses",
+    "Operating System :: MacOS :: MacOS X",
+    "Operating System :: POSIX :: Linux",
+    "Topic :: Utilities",
+]
+
+[project.scripts]
+bambu-status = "bambu_monitor.__main__:main"
+
+[tool.setuptools]
+packages = ["bambu_monitor"]
+include-package-data = false

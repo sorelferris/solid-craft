@@ -1,0 +1,296 @@
+"""Serve one paired printer's go2rtc stream to a browser."""
+
+from base64 import b64decode
+from contextlib import closing, suppress
+from http.client import HTTPConnection, HTTPException
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from ipaddress import ip_address
+import json
+import os
+from pathlib import Path
+import re
+from secrets import token_urlsafe
+from select import select
+from shutil import which
+import socket
+from subprocess import DEVNULL, Popen, TimeoutExpired, run
+from tempfile import TemporaryDirectory
+from threading import Thread
+from time import monotonic, sleep
+from urllib.parse import quote, urlsplit, urlunsplit
+
+
+DEFAULT_PORT = 19841
+PLAYER = """<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>打印机直播</title>
+<style>
+body { margin: 0; background: #101216; color: #fff; font: 1rem system-ui, sans-serif; }
+printer-video { display: block; height: 100dvh; }
+p { position: absolute; top: 1rem; left: 1rem; margin: 0; padding: .5rem; background: #101216; }
+</style>
+<p role="status">正在连接打印机…</p>
+<script type="module">
+import {VideoRTC} from './video-rtc.js';
+const status = document.querySelector('p');
+class PrinterVideo extends VideoRTC {
+    onopen() {
+        super.onopen();
+        this.onmessage.status = message => {
+            if (message.type === 'error') status.textContent = '无法读取直播，请检查打印机的本地直播设置。';
+        };
+    }
+    onclose() {
+        status.hidden = false;
+        status.textContent = '直播已断开，正在重连…';
+        super.onclose();
+    }
+}
+if ('MediaSource' in window || 'ManagedMediaSource' in window) {
+    customElements.define('printer-video', PrinterVideo);
+    const preview = document.createElement('printer-video');
+    preview.mode = 'mse';
+    preview.media = 'video';
+    preview.src = new URL('video', location.href);
+    document.body.prepend(preview);
+    preview.video.muted = true;
+    preview.video.addEventListener('playing', () => { status.hidden = true; });
+} else {
+    status.textContent = '浏览器缺少视频播放支持，请使用较新的浏览器。';
+}
+</script>
+""".encode("utf-8")
+
+
+class LiveviewError(Exception):
+    """The browser player could not be started."""
+
+
+def authority(host):
+    return f"[{host}]" if ":" in host else host
+
+
+def lan_address(host):
+    for family, kind, protocol, _, peer in socket.getaddrinfo(host, 9, type=socket.SOCK_DGRAM):
+        with socket.socket(family, kind, protocol) as route:
+            try:
+                route.connect(peer)
+                return route.getsockname()[0]
+            except OSError:
+                continue
+    raise LiveviewError("无法确定连接打印机的局域网地址。")
+
+
+def paired_source(printer, address):
+    url = urlsplit(address)
+    host = printer.host.strip("[]")
+    # Use the paired host, even if the report advertises a different host.
+    host_port = authority(host)
+    if url.port is not None:
+        host_port += f":{url.port}"
+    return urlunsplit((url.scheme, f"bblp:${{BAMBU_LIVEVIEW_CODE}}@{host_port}", url.path,
+                       "", "backchannel=0#media=video"))
+
+
+def check_version(executable):
+    try:
+        result = run([executable, "-version"], capture_output=True, timeout=2)
+        version = re.search(rb"go2rtc version (\d+)\.(\d+)", result.stdout)
+    except TimeoutExpired:
+        version = None
+    if version is None or tuple(map(int, version.groups())) < (1, 10):
+        raise LiveviewError("网页直播需要 go2rtc 1.10 或更新版本。")
+
+
+def unix_socket(path, timeout):
+    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        connection.settimeout(timeout)
+        connection.connect(path)
+    except OSError:
+        connection.close()
+        raise
+    return connection
+
+
+def wait_for_player(child, backend):
+    deadline = monotonic() + 3
+    while child.poll() is None and monotonic() < deadline:
+        with closing(HTTPConnection("localhost", timeout=0.25)) as client:
+            try:
+                client.sock = unix_socket(backend, 0.25)
+                client.request("GET", "/video-rtc.js")
+                response = client.getresponse()
+                if response.status == 200:
+                    return response.read()
+            except (OSError, HTTPException):
+                pass
+        sleep(0.05)
+    raise LiveviewError("go2rtc 启动失败，请检查安装版本。")
+
+
+class LiveviewRequest(BaseHTTPRequestHandler):
+    rbufsize = 0
+    timeout = 5
+
+    def log_message(self, *_args):
+        pass
+
+    def do_GET(self):
+        prefix = self.server.viewer_path
+        if self.path == prefix:
+            self.serve_asset(PLAYER, "text/html; charset=utf-8")
+        elif self.path == prefix + "video-rtc.js":
+            self.serve_asset(self.server.player_js, "text/javascript; charset=utf-8")
+        elif self.path == prefix + "video":
+            self.forward_video()
+        else:
+            self.send_error(404)
+
+    def serve_asset(self, body, content_type):
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        with suppress(OSError):
+            self.wfile.write(body)
+
+    def forward_video(self):
+        key = self.headers.get("Sec-WebSocket-Key", "")
+        try:
+            valid_key = len(key) == 24 and len(b64decode(key, validate=True)) == 16
+        except ValueError:
+            valid_key = False
+        if (not valid_key or self.headers.get("Upgrade", "").lower() != "websocket"
+                or self.headers.get("Sec-WebSocket-Version") != "13"):
+            self.send_error(400)
+            return
+        if self.headers.get("Origin") != "http://" + self.headers.get("Host", ""):
+            self.send_error(403)
+            return
+        try:
+            backend = unix_socket(self.server.backend, 5)
+        except OSError:
+            self.send_error(502)
+            return
+        # Only hand the backend the configured stream name and a validated handshake key.
+        with backend, suppress(OSError):
+            backend.sendall(("GET /api/ws?src=printer HTTP/1.1\r\nHost: localhost\r\n"
+                             "Connection: Upgrade\r\nUpgrade: websocket\r\n"
+                             f"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {key}\r\n\r\n").encode("ascii"))
+            sockets = (self.connection, backend)
+            while readable := select(sockets, (), (), 30)[0]:
+                for source in readable:
+                    data = source.recv(65536)
+                    if not data:
+                        return
+                    target = backend if source is self.connection else self.connection
+                    target.sendall(data)
+
+
+class LiveviewServer(ThreadingHTTPServer):
+    def __init__(self, host, port, backend, player_js, viewer_path):
+        self.viewer_path = viewer_path
+        self.player_js = player_js
+        self.backend = backend
+        if ":" in host:
+            self.address_family = socket.AF_INET6
+        super().__init__((host, port), LiveviewRequest)
+
+
+class Liveview:
+    def __init__(self, port=DEFAULT_PORT, lan=False):
+        self.port = port
+        self.lan = lan
+        self.url = ""
+        self.lan_url = ""
+        self.message = ""
+        self._listeners = []
+        self._process = self._directory = None
+        self._host = ""
+
+    def start(self, printer, address):
+        if self.url:
+            return
+        if not address.startswith(("rtsps://", "rtsp://")):
+            self.message = ""
+            return
+        executable = which("go2rtc") or which(str(Path.home() / ".local/bin/go2rtc"))
+        if not executable:
+            self.message = "请先安装 go2rtc，再按 v"
+            return
+        try:
+            check_version(executable)
+            loopback = "127.0.0.1"
+            lan_host = lan_address(printer.host.strip("[]")) if self.lan else None
+            if lan_host and ip_address(lan_host).is_loopback:
+                lan_host = None
+            hosts = [loopback, lan_host] if lan_host else [loopback]
+            self._directory = TemporaryDirectory(prefix="bambu-live-")
+            directory = Path(self._directory.name)
+            backend = str(directory / "video.sock")
+            config = {
+                "app": {"modules": ["api", "ws", "rtsp", "mp4"]},
+                "api": {"listen": "", "unix_listen": backend, "allow_paths": ["/", "/api/ws"]},
+                "rtsp": {"listen": ""},
+                "webrtc": {"listen": ""},
+                "streams": {"printer": paired_source(printer, address)},
+            }
+            path = directory / "go2rtc.json"
+            path.touch(mode=0o600)
+            path.write_text(json.dumps(config), encoding="utf-8")
+            self._process = Popen([executable, "-c", str(path)], cwd=directory,
+                                  env=dict(os.environ, BAMBU_LIVEVIEW_CODE=quote(printer.access_code, safe="")),
+                                  stdin=DEVNULL, stdout=DEVNULL, stderr=DEVNULL)
+            player_js = wait_for_player(self._process, backend)
+            viewer_path = f"/{token_urlsafe(12)}/"
+            port = self.port
+            for host in hosts:
+                server = LiveviewServer(host, port, backend, player_js, viewer_path)
+                port = server.server_port
+                thread = Thread(target=server.serve_forever, args=(0.1,), daemon=True)
+                self._listeners.append((server, thread))
+            for _, thread in self._listeners:
+                thread.start()
+            self._host = printer.host
+            self.url = f"http://{loopback}:{port}{viewer_path}"
+            if lan_host:
+                self.lan_url = f"http://{authority(lan_host)}:{port}{viewer_path}"
+            self.message = ""
+        except LiveviewError as exc:
+            self.stop(str(exc))
+        except OSError as exc:
+            reason = exc.strerror or type(exc).__name__
+            self.stop(f"无法启动网页直播 · {reason}")
+
+    def update(self, printer, address):
+        if self._process is None:
+            return
+        if self._process.poll() is not None:
+            self.stop("网页直播已断开，按 v 重试")
+        elif printer.host != self._host or not address.startswith(("rtsps://", "rtsp://")):
+            self.stop("打印机地址或直播状态已变化，按 v 重试")
+
+    def stop(self, message=""):
+        for server, thread in self._listeners:
+            if thread.is_alive():
+                server.shutdown()
+                thread.join()
+            server.server_close()
+        self._listeners.clear()
+        if self._process is not None:
+            self._process.terminate()
+            try:
+                self._process.wait(timeout=1)
+            except TimeoutExpired:
+                self._process.kill()
+                self._process.wait()
+        if self._directory is not None:
+            self._directory.cleanup()
+        self._process = self._directory = None
+        self.url = self.lan_url = ""
+        self.message = message

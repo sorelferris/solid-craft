@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 530" width="1120" height="530" role="img" aria-labelledby="title desc">
+ <title id="title">Aero Hand Open 五指触觉改装剖面与走线</title>
+ <desc id="desc">左图是沿末节指长的局部剖面，右图是普通指侧视。短膜与焊点固定在末节，关节用软线越过，五路汇入手背采集板。</desc>
+ <defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5 0 10z" fill="#354960"/></marker>
+  <style>
+   text{font-family:'Noto Sans CJK SC','Microsoft YaHei',sans-serif;fill:#203748}
+   .title{font-size:25px;font-weight:bold}.sub{font-size:17px;font-weight:bold}.label{font-size:15px}.note{font-size:14px;fill:#476172}
+   .lead{fill:none;stroke:#566c76;stroke-width:1.5}.dark{stroke:#354960;stroke-width:2;fill:none}
+   .bone{fill:#e2e8ea;stroke:#899ca3;stroke-width:2}.skin{fill:#a9dbd4;stroke:#368079;stroke-width:2}
+   .wire{stroke:#ad4b23;stroke-width:4;fill:none;stroke-linecap:round}
+  </style>
+ </defs>
+ <rect width="1120" height="530" fill="#fcfcf9"/>
+ <text x="28" y="46" class="title">五指 FSR 400 Short · 指腹与线束</text>
+ <path d="M28 66H1092M555 86V493" stroke="#bdcacc" stroke-width="1.3"/>
+ <text x="28" y="105" class="sub">末节指腹剖面</text>
+ <text x="575" y="105" class="sub">普通指侧视 · 指背向上</text>
+ <text x="28" y="136" class="note">保留指尖前缘。传感器位于实际对捏接触区。</text>
+ <text x="575" y="136" class="note">两芯细绞线从焊片引出，在各关节两侧分别固定。</text>
+ <path d="M171 162V218" class="dark" marker-end="url(#arrow)"/>
+ <text x="183" y="185" class="label">物体按压</text>
+ <path d="M46 276 Q48 241 94 232 Q163 218 238 234 Q270 239 285 255 L277 269 Q247 254 198 252 L188 253 L188 265 L154 265 L154 253 Q108 253 77 264 L70 285 Z" class="skin"/>
+ <path d="M76 297 L259 297 L259 310 Q221 310 196 320 L145 323 Q108 318 76 325 Z" fill="#6f8f9c" stroke="#405f6c" stroke-width="2"/>
+ <path d="M48 344 Q57 326 76 325 Q110 316 145 323 L196 320 Q221 310 259 310 L288 324 L295 357 Q179 378 63 366 Q48 362 48 344Z" class="bone"/>
+ <rect x="108" y="287" width="126" height="9" rx="3" fill="#efb758" stroke="#956720" stroke-width="1.6"/>
+ <path d="M234 291 L298 291" stroke="#996b1d" stroke-width="4"/>
+ <path d="M297 291H306" stroke="#637785" stroke-width="6"/>
+ <path d="M306 291Q322 292 326 304" class="wire"/>
+ <path d="M240 235 L281 212 H306" class="lead"/><text x="313" y="216" class="label">独立浇注软胶外皮</text>
+ <path d="M186 260 L270 244 H306" class="lead"/><text x="313" y="248" class="label">Ø4 mm 平端传力凸台</text>
+ <path d="M190 287 L268 274 H306" class="lead"/><text x="313" y="278" class="label">短尾膜片 · 工作区居中</text>
+ <path d="M212 312 L266 325 H306" class="lead"/><text x="313" y="330" class="label">新制刚性平托</text>
+ <path d="M210 342 L268 356 H306" class="lead"/><text x="313" y="361" class="label">原打印末节骨架</text>
+ <text x="28" y="407" class="note">图中层间距为示意。装配时凸台轻触膜片，空载无明显预压。</text>
+ <text x="28" y="433" class="note">平托背面贴合原骨架，侧壁承受搓动；尾端留通气和检修口。</text>
+ <path d="M583 267 Q585 241 610 237 L701 235 L729 252 L729 286 L687 302 L610 301 Q582 298 583 267Z" class="bone"/>
+ <path d="M737 249 L791 245 L822 256 L820 285 L749 294 L732 281Z" class="bone"/>
+ <path d="M835 252 L912 242 L950 254 L954 285 L866 296 L839 289Z" class="bone"/>
+ <path d="M968 251 Q1027 224 1081 244 L1081 303 L988 307 L965 285Z" class="bone"/>
+ <g fill="#fff" stroke="#82959a" stroke-width="2.5"><circle cx="731" cy="265" r="12"/><circle cx="826" cy="268" r="12"/><circle cx="958" cy="268" r="12"/></g>
+ <path d="M591 283Q616 302 650 295" fill="none" stroke="#38837b" stroke-width="9" stroke-linecap="round"/>
+ <path d="M610 289 Q628 283 647 271 L661 259" fill="none" stroke="#b78229" stroke-width="5"/>
+ <path d="M661 259 Q671 242 689 241 L704 242 C714 243 714 218 731 218 S746 246 755 243 L799 242 C807 242 808 219 825 219 S842 244 851 242 L927 236 C941 235 938 209 955 209 S972 236 982 231 L1047 219" class="wire"/>
+ <g fill="#48606c"><rect x="682" y="234" width="7" height="15" rx="2"/><rect x="754" y="236" width="7" height="14" rx="2"/><rect x="791" y="235" width="7" height="14" rx="2"/><rect x="853" y="234" width="7" height="14" rx="2"/><rect x="922" y="229" width="7" height="14" rx="2"/><rect x="984" y="223" width="7" height="15" rx="2"/></g>
+ <path d="M626 288 L609 322 H582" class="lead"/><text x="575" y="345" class="label">指腹 FSR</text>
+ <path d="M657 264 L679 317 H712" class="lead"/><text x="664" y="345" class="label">焊点留在末节</text>
+ <path d="M827 218 L844 178 H872" class="lead"/><text x="785" y="170" class="label">松弧随屈伸展开</text>
+ <path d="M1043 220 L1051 183 H1079" class="lead"/><text x="975" y="170" class="label">至手背 / 腕</text>
+ <text x="575" y="407" class="note">拇指基部另留一个可同时随外展、对掌变化的活动弯。</text>
+ <text x="575" y="433" class="note">五条线束在手背独立插接，Pico 与 ADC 固定在腕背。</text>
+ <path d="M28 459H1092" stroke="#bdcacc"/>
+ <text x="28" y="492" class="note">示意图未按比例。槽深与焊片净空由短尾实物和试装件确定。</text>
+</svg>

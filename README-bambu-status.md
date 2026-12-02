@@ -1,0 +1,54 @@
+# Bambu Status
+
+在终端查看拓竹打印机上报的局域网状态。打印机和电脑需在能互通的局域网内。
+
+## 安装
+
+Linux 或 macOS 使用 Python 3.10+。
+
+```bash
+pip install bambu-status
+bambu-status
+```
+
+也可以直接使用单文件运行包。
+
+```bash
+python3 bambu-status.pyz
+```
+
+```bash
+mkdir -p ~/.local/bin
+install -m 755 bambu-status.pyz ~/.local/bin/bambu-status
+bambu-status
+```
+
+将 `~/.local/bin` 加入 `PATH` 后可以在任意目录运行。也可从源码执行 `uv tool install .`，或用 `python3 -m bambu_monitor` 在当前目录直接启动。
+
+## 首次使用
+
+运行 `bambu-status`，等待局域网发现，选择打印机，再输入打印机网络设置中显示的局域网访问码。返回状态后工具会保存配对，之后直接打开上次选择的设备。
+
+```bash
+bambu-status discover
+bambu-status pair --host 192.168.1.10
+bambu-status devices
+bambu-status --printer 192.168.1.10
+bambu-status forget 192.168.1.10
+```
+
+自动发现收不到设备时，可以在选择菜单按 `m` 输入打印机 IP。不同子网、访客网络和 AP 隔离可能阻止设备发现。
+
+TUI 在同一个面板中自动刷新打印任务、耗材、温度、走势和事件。主屏的快捷键为 `v` 启停直播、`d` 选择设备和 `q` 退出。进入设备列表后可按 `p` 添加或重新配对。
+
+工具通过局域网 TLS/MQTT 读取设备上报的当前任务、温度、进度、耗材、连接与诊断数据。配对保存在 `${XDG_CONFIG_HOME:-~/.config}/bambu-status/` 下，访问码写入只允许当前用户读写的文件，后续连接校验配对时记录的设备证书指纹。HMS 标题随设备上报显示，只有代码时显示原码。
+
+## 网页直播
+
+在运行 TUI 的机器上安装 [go2rtc 1.10 或更新版本](https://github.com/AlexxIT/go2rtc/releases)。将对应系统的可执行文件命名为 `go2rtc` 并放入 `PATH` 或 `~/.local/bin/`。普通状态监控可以独立运行。
+
+等「直播地址」区域显示打印机上报的 `rtsps://` 地址后按 `v`。区域会同时显示打印机直连地址和当前可用的网页地址。TUI 会复用已保存的配对访问码。再按 `v`、进入设备列表或退出 TUI 会结束本次播放。X2D 显示「本地直播未开启」时，可在打印机设置中开启 `LAN Only Liveview`。
+
+- **本机观看**：直接打开 TUI 显示的 `http://127.0.0.1:19841/...`。
+- **通过 SSH 观看**：从有浏览器的电脑用 `ssh -L 19841:127.0.0.1:19841 user@server` 登录。在服务器的 TUI 中按 `v`，在本地浏览器打开显示的 `127.0.0.1` 链接。也可在 SSH 配置中为该服务器保存 `LocalForward 19841 127.0.0.1:19841`。
+- **局域网内直接观看**：用 `bambu-status --liveview-lan` 启动，网页直播会同时提供本机和局域网链接。在能访问服务器的电脑或手机上打开局域网链接，知道该链接的人可在本次直播结束前观看。默认仅监听 `127.0.0.1`，端口可用 `--liveview-port` 修改。
