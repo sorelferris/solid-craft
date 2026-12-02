@@ -208,7 +208,7 @@ def camera_rows(report, liveview, width, palette):
         else:
             rows.append((address, color))
     if liveview.message:
-        rows.append((liveview.message, warning))
+        rows.append((liveview.message, border if liveview.preparing else warning))
     return rows
 
 
@@ -633,7 +633,8 @@ def draw(screen, printer, interval, monitor, palette, liveview):
     if monitor.report.get("wifi_signal"):
         link_metrics.append(f"Wi-Fi {monitor.report['wifi_signal']}")
     write(screen, 0, 16, "  ·  ".join(link_metrics), color)
-    shortcuts = f"v {'停直播' if liveview.url else '直播'}   d 设备   q 退出"
+    liveview_action = "取消" if liveview.preparing else "停直播" if liveview.url else "直播"
+    shortcuts = f"v {liveview_action}   d 设备   q 退出"
     write(screen, footer, 1, shortcuts, curses.A_BOLD)
     if monitor.updated is not None:
         metrics = [f"{monitor.updated:%H:%M:%S} 更新", f"{age}s 前"]
@@ -746,7 +747,7 @@ def dashboard(screen, printer, interval, updates, monitor, liveview):
         if key in (ord("d"), ord("D")):
             return "devices", printer
         if key in (ord("v"), ord("V")):
-            if liveview.url:
+            if liveview.url or liveview.preparing:
                 liveview.stop()
             else:
                 liveview.start(printer, address)

@@ -8,16 +8,17 @@ from ipaddress import ip_address
 import json
 import os
 from pathlib import Path
-import re
+from queue import Empty, SimpleQueue
 from secrets import token_urlsafe
 from select import select
-from shutil import which
 import socket
-from subprocess import DEVNULL, Popen, TimeoutExpired, run
+from subprocess import DEVNULL, Popen, TimeoutExpired
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Event, Thread
 from time import monotonic, sleep
 from urllib.parse import quote, urlsplit, urlunsplit
+
+from .go2rtc import Go2RTCError, resolve_go2rtc
 
 
 DEFAULT_PORT = 19841
@@ -92,16 +93,6 @@ def paired_source(printer, address):
         host_port += f":{url.port}"
     return urlunsplit((url.scheme, f"bblp:${{BAMBU_LIVEVIEW_CODE}}@{host_port}", url.path,
                        "", "backchannel=0#media=video"))
-
-
-def check_version(executable):
-    try:
-        result = run([executable, "-version"], capture_output=True, timeout=2)
-        version = re.search(rb"go2rtc version (\d+)\.(\d+)", result.stdout)
-    except TimeoutExpired:
-        version = None
-    if version is None or tuple(map(int, version.groups())) < (1, 10):
-        raise LiveviewError("网页直播需要 go2rtc 1.10 或更新版本。")
 
 
 def unix_socket(path, timeout):
@@ -202,6 +193,25 @@ class LiveviewServer(ThreadingHTTPServer):
         super().__init__((host, port), LiveviewRequest)
 
 
+class LiveviewPreparation:
+    def __init__(self, printer, address):
+        self.printer = printer
+        self.address = address
+        self.cancel = Event()
+        self.downloading = Event()
+        self.result = SimpleQueue()
+
+    def resolve(self):
+        try:
+            executable = resolve_go2rtc(cancel=self.cancel, on_download=self.downloading.set)
+        except Go2RTCError as exc:
+            self.result.put(exc)
+        except Exception as exc:
+            self.result.put(Go2RTCError(f"准备 go2rtc 失败 · {type(exc).__name__}，按 v 重试"))
+        else:
+            self.result.put(executable)
+
+
 class Liveview:
     def __init__(self, port=DEFAULT_PORT, lan=False):
         self.port = port
@@ -209,22 +219,27 @@ class Liveview:
         self.url = ""
         self.lan_url = ""
         self.message = ""
+        self._preparation = None
         self._listeners = []
         self._process = self._directory = None
         self._host = ""
 
+    @property
+    def preparing(self):
+        return self._preparation is not None
+
     def start(self, printer, address):
-        if self.url:
+        if self.url or self.preparing:
             return
         if not address.startswith(("rtsps://", "rtsp://")):
             self.message = ""
             return
-        executable = which("go2rtc") or which(str(Path.home() / ".local/bin/go2rtc"))
-        if not executable:
-            self.message = "请先安装 go2rtc，再按 v"
-            return
+        self.message = "正在准备网页直播…"
+        self._preparation = LiveviewPreparation(printer, address)
+        Thread(target=self._preparation.resolve, daemon=True).start()
+
+    def _start_server(self, executable, printer, address):
         try:
-            check_version(executable)
             loopback = "127.0.0.1"
             lan_host = lan_address(printer.host.strip("[]")) if self.lan else None
             if lan_host and ip_address(lan_host).is_loopback:
@@ -268,6 +283,23 @@ class Liveview:
             self.stop(f"无法启动网页直播 · {reason}")
 
     def update(self, printer, address):
+        preparation = self._preparation
+        if preparation is not None:
+            if (printer, address) != (preparation.printer, preparation.address):
+                self.stop("打印机地址或直播状态已变化，按 v 重试")
+                return
+            if preparation.downloading.is_set():
+                self.message = "正在下载并安装 go2rtc…"
+            try:
+                result = preparation.result.get_nowait()
+            except Empty:
+                return
+            self._preparation = None
+            if isinstance(result, Go2RTCError):
+                self.message = str(result)
+            else:
+                self._start_server(result, printer, address)
+
         if self._process is None:
             return
         if self._process.poll() is not None:
@@ -276,6 +308,9 @@ class Liveview:
             self.stop("打印机地址或直播状态已变化，按 v 重试")
 
     def stop(self, message=""):
+        if self._preparation is not None:
+            self._preparation.cancel.set()
+            self._preparation = None
         for server, thread in self._listeners:
             if thread.is_alive():
                 server.shutdown()

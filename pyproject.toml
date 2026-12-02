@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bambu-status"
-version = "0.1.0"
+version = "0.1.1"
 description = "Standalone terminal monitor for Bambu Lab printers on the local network"
 readme = "README-bambu-status.md"
 requires-python = ">=3.10"
