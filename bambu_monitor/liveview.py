@@ -78,9 +78,12 @@ def lan_address(host):
         with socket.socket(family, kind, protocol) as route:
             try:
                 route.connect(peer)
-                return route.getsockname()[0]
+                source = route.getsockname()[0]
             except OSError:
                 continue
+            address = ip_address(source)
+            if not (address.is_loopback or address.is_unspecified):
+                return source
     raise LiveviewError("无法确定连接打印机的局域网地址。")
 
 
@@ -213,7 +216,7 @@ class LiveviewPreparation:
 
 
 class Liveview:
-    def __init__(self, port=DEFAULT_PORT, lan=False):
+    def __init__(self, port=DEFAULT_PORT, lan=True):
         self.port = port
         self.lan = lan
         self.url = ""
@@ -241,9 +244,13 @@ class Liveview:
     def _start_server(self, executable, printer, address):
         try:
             loopback = "127.0.0.1"
-            lan_host = lan_address(printer.host.strip("[]")) if self.lan else None
-            if lan_host and ip_address(lan_host).is_loopback:
-                lan_host = None
+            lan_host = None
+            lan_message = ""
+            if self.lan:
+                try:
+                    lan_host = lan_address(printer.host.strip("[]"))
+                except (OSError, LiveviewError):
+                    lan_message = "未找到局域网地址，可使用本机 / SSH 链接"
             hosts = [loopback, lan_host] if lan_host else [loopback]
             self._directory = TemporaryDirectory(prefix="bambu-live-")
             directory = Path(self._directory.name)
@@ -265,7 +272,15 @@ class Liveview:
             viewer_path = f"/{token_urlsafe(12)}/"
             port = self.port
             for host in hosts:
-                server = LiveviewServer(host, port, backend, player_js, viewer_path)
+                try:
+                    server = LiveviewServer(host, port, backend, player_js, viewer_path)
+                except OSError as exc:
+                    if host == loopback:
+                        raise
+                    reason = exc.strerror or type(exc).__name__
+                    lan_message = f"局域网网页启动失败 · {reason}"
+                    lan_host = None
+                    continue
                 port = server.server_port
                 thread = Thread(target=server.serve_forever, args=(0.1,), daemon=True)
                 self._listeners.append((server, thread))
@@ -275,7 +290,7 @@ class Liveview:
             self.url = f"http://{loopback}:{port}{viewer_path}"
             if lan_host:
                 self.lan_url = f"http://{authority(lan_host)}:{port}{viewer_path}"
-            self.message = ""
+            self.message = lan_message
         except LiveviewError as exc:
             self.stop(str(exc))
         except OSError as exc:

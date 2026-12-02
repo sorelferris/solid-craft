@@ -187,7 +187,8 @@ def main(argv=None):
     parser.add_argument("--host", help="使用 IP 选择设备或手动配对。")
     parser.add_argument("--printer", help="选择已配对设备的名称、IP 或序列号。")
     parser.add_argument("--interval", type=float, default=5, help="状态查询间隔，单位秒（默认 5）。")
-    parser.add_argument("--liveview-lan", action="store_true", help="允许局域网设备打开网页直播链接。")
+    parser.add_argument("--liveview-lan", action=argparse.BooleanOptionalAction, default=True,
+                        help="通过局域网开放网页直播（默认开启）。")
     parser.add_argument("--liveview-port", type=int, default=DEFAULT_PORT,
                         help=f"网页直播端口（默认 {DEFAULT_PORT}）。")
     commands = parser.add_subparsers(dest="command")

@@ -183,11 +183,12 @@ def liveview_address(report):
 def camera_rows(report, liveview, width, palette):
     border, good, _, warning = palette
     rows = []
-    addresses = [("打印机直连", liveview_address(report), border)]
-    if liveview.url:
-        addresses.append(("本机 / SSH", liveview.url, good))
+    addresses = []
     if liveview.lan_url:
         addresses.append(("局域网网页", liveview.lan_url, good))
+    if liveview.url:
+        addresses.append(("本机 / SSH", liveview.url, good))
+    addresses.append(("打印机直连", liveview_address(report), border))
     for label, address, color in addresses:
         heading = f"{label}  "
         if text_width(heading + address) <= width:
