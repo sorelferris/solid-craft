@@ -114,8 +114,8 @@ def choose_paired(profiles):
         active = "*" if printer.serial == profiles.selected else " "
         print(f" {active}{index:>2}. {describe(printer)}")
     while True:
-        choice = input("选择设备，p 配对新设备，回车返回 > ").strip().lower()
-        if not choice:
+        choice = input("选择设备，p 配对新设备，q 或回车返回 > ").strip().lower()
+        if not choice or choice == "q":
             return None
         if choice == "p":
             return pair(profiles)
@@ -169,7 +169,26 @@ def run_dashboard(profiles, printer, interval, liveview):
     handlers = {sig: signal.signal(sig, exit_dashboard) for sig in (signal.SIGHUP, signal.SIGTERM)}
     try:
         worker.start()
-        action, current = curses.wrapper(dashboard, printer, interval, updates, monitor, liveview)
+        while True:
+            devices = tuple(profiles.printers.values())
+            action, current, chosen = curses.wrapper(dashboard, printer, interval, updates, monitor, liveview, devices)
+            if current.host != printer.host:
+                profiles.update_host(printer.serial, current.host)
+                printer = current
+            if action == "quit":
+                return action, current
+            try:
+                if action == "pair":
+                    chosen = pair(profiles)
+                else:
+                    profiles.select(chosen.serial)
+            except (OSError, ValueError, BambuError, ProfileError) as exc:
+                print(f"无法切换设备 · {display(exc)}")
+                input("按回车返回监控 > ")
+                continue
+            # A changed display name or model alone does not need a new connection.
+            if chosen is not None and replace(chosen, name=current.name, model=current.model) != current:
+                return "switch", chosen
     finally:
         stop.set()
         try:
@@ -177,9 +196,6 @@ def run_dashboard(profiles, printer, interval, liveview):
         finally:
             for sig, handler in handlers.items():
                 signal.signal(sig, handler)
-    if current.host != printer.host:
-        profiles.update_host(printer.serial, current.host)
-    return action, current
 
 
 def main(argv=None):
@@ -246,14 +262,6 @@ def main(argv=None):
             action, printer = run_dashboard(profiles, printer, args.interval, liveview)
             if action == "quit":
                 break
-            try:
-                chosen = choose_paired(profiles)
-            except (OSError, ValueError, BambuError, ProfileError) as exc:
-                print(f"无法切换设备 · {display(exc)}")
-                input("按回车返回监控 > ")
-            else:
-                if chosen:
-                    printer = chosen
         return 0
     except (OSError, ValueError, BambuError, ProfileError) as exc:
         print(f"bambu-status · {display(exc)}", file=sys.stderr)

@@ -12,7 +12,7 @@ from time import monotonic
 import unicodedata
 from urllib.parse import urlsplit, urlunsplit
 
-
+from .liveview import SOURCE_DISABLED, SOURCE_INVALID, SOURCE_UNREPORTED, source_available
 
 TEMPERATURES = (
     ("喷嘴", "nozzle_temper", "nozzle_target_temper"),
@@ -162,10 +162,10 @@ def task_name(report):
 def liveview_address(report):
     value = mapping(report.get("ipcam")).get("rtsp_url")
     if not isinstance(value, str) or not value.strip():
-        return "设备暂未上报"
+        return SOURCE_UNREPORTED
     value = value.strip()
     if value.casefold() in ("disable", "disabled", "off"):
-        return "本地直播未开启"
+        return SOURCE_DISABLED
     try:
         url = urlsplit(value)
         host, port = url.hostname, url.port
@@ -177,7 +177,7 @@ def liveview_address(report):
             return urlunsplit((url.scheme, authority, url.path, "", ""))
     except ValueError:
         pass
-    return "设备上报的视频地址无效"
+    return SOURCE_INVALID
 
 
 def camera_rows(report, liveview, width, palette):
@@ -185,16 +185,21 @@ def camera_rows(report, liveview, width, palette):
     rows = []
     addresses = []
     if liveview.lan_url:
-        addresses.append(("局域网网页", liveview.lan_url, good))
+        addresses.append(("局域网网页", "LAN", liveview.lan_url, good))
     if liveview.url:
-        addresses.append(("本机 / SSH", liveview.url, good))
-    addresses.append(("打印机直连", liveview_address(report), border))
-    for label, address, color in addresses:
-        heading = f"{label}  "
-        if text_width(heading + address) <= width:
-            rows.append((heading + address, color))
-        elif address.startswith(("rtsp://", "rtsps://", "http://")):
-            # Keep URLs intact when only the label would overflow.
+        addresses.append(("本机 / SSH", "SSH", liveview.url, good))
+    addresses.append(("打印机直连", "RTSP", liveview_address(report), border))
+    unlabeled = False
+    for label, short, address, color in addresses:
+        long_row = f"{label}  {address}"
+        short_row = f"{short} {address}"
+        if text_width(long_row) <= width:
+            rows.append((long_row, color))
+        elif text_width(short_row) <= width:
+            rows.append((short_row, color))
+        elif source_available(address) or address.startswith("http://"):
+            # Keep the URL on one line when only its label would overflow.
+            unlabeled = True
             line = ""
             used = 0
             for char in filter(str.isprintable, address):
@@ -210,7 +215,10 @@ def camera_rows(report, liveview, width, palette):
             rows.append((address, color))
     if liveview.message:
         rows.append((liveview.message, border if liveview.preparing else warning))
-    return rows
+    title = "直播地址"
+    if unlabeled:
+        title += " · " + "/".join(short for _, short, _, _ in addresses)
+    return title, rows
 
 
 def print_phase(report):
@@ -253,6 +261,23 @@ def alarm_rows(report):
         rows.insert(0, (f"打印错误  {code}", True))
     elif error_code is None:
         rows.insert(0, (f"打印错误  {error}", True))
+    return rows
+
+
+def job_alert_rows(monitor, stale, warning):
+    rows = []
+    if monitor.error:
+        rows.append((monitor.error, warning | curses.A_BOLD))
+    prefix = "上次告警" if stale else "告警"
+    alarms = alarm_rows(monitor.report)
+    if alarms:
+        notice = next((message for message, attention in alarms if attention), alarms[0][0])
+        others = f" · 另 {len(alarms) - 1} 项" if len(alarms) > 1 else ""
+        rows.append((f"{prefix}  {notice}{others}", warning | curses.A_BOLD))
+    elif monitor.report.get("gcode_state") in ("PAUSE", "FAILED"):
+        reason = str(monitor.report.get("fail_reason") or "").strip()
+        if reason not in ("", "0"):
+            rows.append((f"{prefix}  {reason}", warning | curses.A_BOLD))
     return rows
 
 
@@ -348,50 +373,55 @@ def join_fields(fields, width):
     return lines
 
 
-def job_rows(monitor, now, width, palette, charts):
+def job_header_rows(report, width, palette, show_bar=True, stale=False):
     _, good, _, warning = palette
-    report = monitor.report
     state = report.get("gcode_state")
-    color = warning if state in ("FAILED", "PAUSE") else good
+    style = curses.A_DIM if stale else (warning if state in ("FAILED", "PAUSE") else good) | curses.A_BOLD
     name = str(task_name(report))
+    history = "上次 " if stale else ""
     header = state_label(report)
     if name != "—":
         header += f"  ·  {name}"
     progress = number(report.get("mc_percent")) if state not in (None, "IDLE") else None
-    progress_text = f"{min(100, progress):g}%" if progress is not None else ""
-    if progress_text:
-        header = f"{progress_text}  {header}"
-    rows = [(header, color | curses.A_BOLD)]
+    if progress is None:
+        return [(history + header, style)]
+
+    progress = min(100, progress)
+    percent = f"{progress:g}%"
+    prefix = f"{'上次进度' if stale else '进度'}  {percent}  "
+    bar_width = width - text_width(prefix)
+    if not show_bar or bar_width < 8:
+        return [(f"{history}{percent}  {header}", style)]
+
+    filled = round(progress * bar_width / 100)
+    if 0 < progress < 100:
+        filled = min(bar_width - 1, max(1, filled))
+    bar = "█" * filled + "░" * (bar_width - filled)
+    return [(history + header, style), (prefix + bar, style)]
+
+
+def job_detail_rows(monitor, now, width, palette, charts, stale=False):
+    _, good, _, warning = palette
+    report = monitor.report
+    state = report.get("gcode_state")
     if state in (None, "IDLE"):
-        return rows
-
-    if charts and progress is not None and width >= 24:
-        header_width = text_width(header)
-        bar_width = width - header_width - 3 if width >= 64 and header_width <= width - 23 else width
-        filled = round(min(100, progress) * bar_width / 100)
-        bar = "━" * filled + "─" * (bar_width - filled)
-        if bar_width < width:
-            rows[0] = (f"{header}   {bar}", color | curses.A_BOLD)
-        else:
-            rows.append((bar, good))
-
-    eta = print_eta(report, monitor.updated)
+        return []
+    color = warning if state in ("FAILED", "PAUSE") else good
+    eta = print_eta(report, monitor.updated) if not stale else None
     layer, total = (integer(report.get(key)) for key in ("layer_num", "total_layer_num"))
     timing = [
         f"层 {layer}/{total}" if (layer, total) != ("—", "—") else "",
-        f"剩余 {duration(report['mc_remaining_time'])}" if number(report.get("mc_remaining_time")) is not None else "",
+        f"{'上次剩余' if stale else '剩余'} {duration(report['mc_remaining_time'])}"
+        if number(report.get("mc_remaining_time")) is not None else "",
         f"预计 {eta:%H:%M} 完成" if eta else "",
     ]
-    rows.extend((line, 0) for line in join_fields(timing, width))
+    rows = [(line, 0) for line in join_fields(timing, width)]
 
     if state in ACTIVE_JOB_STATES:
         phase = f"阶段 {print_phase(report)}"
         if monitor.phase_since is not None and monitor.seen is not None:
             minutes, seconds = divmod(max(0, int(monitor.seen - monitor.phase_since)), 60)
             phase += f" {minutes}m {seconds:02d}s"
-        reason = str(report.get("fail_reason") or "").strip()
-        if state == "PAUSE" and reason not in ("", "0"):
-            phase += f"  ·  原因 {reason}"
         rows.append((phase, color))
 
     source = str(report.get("print_type") or "")
@@ -410,7 +440,7 @@ def job_rows(monitor, now, width, palette, charts):
         if prepared != "—":
             details.append(f"文件准备 {prepared}")
     file = report.get("gcode_file")
-    if isinstance(file, str) and file and Path(file).name != name:
+    if isinstance(file, str) and file and Path(file).name != str(task_name(report)):
         details.append(f"文件 {Path(file).name}")
     rows.extend((line, curses.A_DIM) for line in join_fields(details, width))
     if charts:
@@ -497,13 +527,37 @@ def x2d_active_tool(report):
     return label, selected, ""
 
 
-def supply_rows(report, x2d=False):
+def ams_slot_summary(slots, width):
+    tokens = []
+    numbers = []
+    current_slot = ""
+    current_material = ""
+    for slot_id, tray, active in slots:
+        material = str(tray.get("tray_type") or "—")
+        slot = f"{'›' if active else ''}{slot_id + 1}"
+        typed = f"{slot}:{material}"
+        tokens.append(typed)
+        numbers.append(f"{slot}·" if material == "—" else slot)
+        if active:
+            current_slot = slot
+            current_material = material
+
+    numbered = " ".join(numbers)
+    selected_material = f"{numbered} · {current_material}" if current_material else numbered
+    for summary in (" ".join(tokens), selected_material, numbered):
+        if text_width(summary) <= width:
+            return summary
+    return current_slot or numbered
+
+
+def supply_rows(report, x2d=False, width=80):
     ams = mapping(report.get("ams"))
     units = records(ams.get("ams"))
     external = records(report.get("vir_slot"))
     device = mapping(report.get("device"))
     nozzle_size = number(report.get("nozzle_diameter"))
-    rows = [("喷嘴直径", f"{nozzle_size:g} mm" if nozzle_size is not None and nozzle_size > 0 else "—", False)]
+    rows = []
+    tool_ams_slot = None
     if x2d:
         label, data, source = x2d_active_tool(report)
         if label:
@@ -513,56 +567,79 @@ def supply_rows(report, x2d=False):
                 current, target = int(packed_temp) & 0xFFFF, int(packed_temp) >> 16
                 if current < 1000 and target < 1000:
                     temperature = f"  {current} → {target} °C"
-            rows.insert(0, ("当前喷嘴", label + temperature, True))
+            rows.append(("当前喷嘴", label + temperature, True))
         if source:
-            rows.insert(1, ("当前料源", source, True))
+            rows.append(("当前料源", source, True))
+            spool_code = number(data.get("snow"))
+            if spool_code is not None:
+                tool_ams_slot = divmod(int(spool_code), 256)
+    ams_details = []
+    if units:
+        current = number(ams.get("tray_now"))
+        for index, unit in enumerate(units, 1):
+            unit_id = number(unit.get("id"))
+            slots = []
+            for tray in records(unit.get("tray")):
+                slot_id = number(tray.get("id"))
+                if slot_id is None:
+                    continue
+                if tool_ams_slot is not None:
+                    active = tool_ams_slot == (unit_id, slot_id)
+                else:
+                    active = unit_id is not None and unit_id < 4 and slot_id < 4 and current == unit_id * 4 + slot_id
+                slots.append((int(slot_id), tray, active))
+
+            label = f"AMS {index}"
+            available = width - text_width(label) - 2
+            overview = ams_slot_summary(slots, available)
+            temperature, humidity = (number(unit.get(key)) for key in ("temp", "humidity"))
+            readings = [f"{temperature:g} °C"] if temperature is not None else []
+            if humidity is not None:
+                readings.append(f"湿度等级 {humidity:g}")
+            status = "  ".join(readings)
+            combined = f"{overview}  ·  {status}" if overview and status else overview or status
+            if text_width(combined) <= available:
+                overview = combined
+            elif width >= 58 and status:
+                ams_details.append((f"{label} 状态", status, False))
+            if width >= 58:
+                for slot_id, tray, active in slots:
+                    slot_label = f"{slot_id + 1} 号槽"
+                    if len(units) > 1:
+                        slot_label = f"{index} · {slot_label}"
+                    ams_details.append((f"{'› ' if active else '  '}{slot_label}",
+                                        filament_description(tray, remaining=True), active))
+            rows.append((label, overview or status or "已连接", any(active for _, _, active in slots)))
+    elif "ams" in ams:
+        rows.append(("AMS", "未连接", False))
+
+    rows.append(("喷嘴直径", f"{nozzle_size:g} mm" if nozzle_size is not None and nozzle_size > 0 else "—", False))
     nozzle_info = records(mapping(device.get("nozzle")).get("info"))
     installed_sizes = [size for info in nozzle_info if (size := number(info.get("diameter"))) and size > 0]
     if len(installed_sizes) > 1:
         rows.append(("已装喷嘴", " / ".join(f"{size:g}" for size in installed_sizes) + " mm", False))
-    if units:
-        current = number(ams.get("tray_now"))
-        for index, unit in enumerate(units, 1):
-            temp, humidity = (number(unit.get(key)) for key in ("temp", "humidity"))
-            details = [f"{temp:g} °C"] if temp is not None else []
-            if humidity is not None:
-                details.append(f"湿度等级 {humidity:g}")
-            rows.append((f"AMS {index}", "  ".join(details) or "已连接", False))
-            unit_id = number(unit.get("id"))
-            for slot in records(unit.get("tray")):
-                slot_id = number(slot.get("id"))
-                if slot_id is None:
-                    continue
-                active = (unit_id is not None and 0 <= unit_id < 4 and slot_id < 4 and current == unit_id * 4 + slot_id)
-                slot_label = f"{int(slot_id) + 1} 号槽"
-                if len(units) > 1:
-                    slot_label = f"{index} · {slot_label}"
-                rows.append((f"{'› ' if active else '  '}{slot_label}", filament_description(slot, remaining=True), active))
-    elif "ams" in ams:
-        rows.append(("AMS", "未连接", False))
     for index, tray in enumerate(external, 1):
         if tray.get("tray_type"):
             rows.append((f"外置配置 {index}", filament_description(tray), False))
+    rows.extend(ams_details)
     plate_code = mapping(device.get("plate")).get("cur_id")
     if plate_code:
         rows.append(("打印板编号", str(plate_code), False))
     return rows
 
 
-def material_rows(monitor, color):
-    rows = supply_rows(monitor.report, monitor.x2d)
-    label_width = max(text_width(label) for label, _, _ in rows)
-    return [
-        (label + " " * (label_width - text_width(label) + 2) + data,
-         color | curses.A_BOLD if active else 0)
-        for label, data, active in rows
-    ]
+def material_rows(monitor, color, width):
+    rows = supply_rows(monitor.report, monitor.x2d, width)
+    label_width = max(text_width(label) for label, _, _ in rows if not label.startswith("AMS "))
+    visible = []
+    for label, data, active in rows:
+        gap = 2 if label.startswith("AMS ") else label_width - text_width(label) + 2
+        visible.append((label + " " * gap + data, color | curses.A_BOLD if active else 0))
+    return visible
 
 
 def diagnostic_rows(monitor, warning):
     notices = alarm_rows(monitor.report)
-    if monitor.error:
-        notices.insert(0, (monitor.error, True))
     return [(event, warning if attention else 0) for event, attention in (*notices, *monitor.events)]
 
 
@@ -592,23 +669,22 @@ def panel(screen, y, x, width, height, title, rows, color):
         write(screen, row, x + 2, value, style, width - 4)
 
 
-def compact_view(screen, width, available, monitor, now, palette, liveview):
+def compact_view(screen, width, available, monitor, now, palette, liveview, stale, alerts):
     border, good, hot, warning = palette
-    job = job_rows(monitor, now, width, palette, charts=False)
-    camera = camera_rows(monitor.report, liveview, width, palette)
+    title, camera = camera_rows(monitor.report, liveview, width, palette)
+    show_bar = available >= len(camera) + len(alerts) + 3
+    job = job_header_rows(monitor.report, width, palette, show_bar=show_bar, stale=stale)
     thermal = thermal_rows(monitor, now, width, hot)
-    material = material_rows(monitor, good)
+    material = material_rows(monitor, good, width)
     diagnostics = diagnostic_rows(monitor, warning)
-    rows = job[:1] + [("直播地址", border | curses.A_BOLD)] + camera
-    rows.extend(job[1:])
-    if diagnostics and monitor.error:
-        rows.append(diagnostics.pop(0))
+    rows = job + alerts + [(title, border | curses.A_BOLD)] + camera
+    rows.extend(job_detail_rows(monitor, now, width, palette, charts=False, stale=stale))
     rows.extend(thermal + material + diagnostics)
     for y, (value, style) in enumerate(rows[:available], start=1):
         write(screen, y, 0, value, style, width)
 
 
-def draw(screen, printer, interval, monitor, palette, liveview):
+def draw(screen, printer, interval, monitor, palette, liveview, *, refresh=True):
     height, columns = screen.getmaxyx()
     width = columns - 1
     footer = height - 1
@@ -616,6 +692,7 @@ def draw(screen, printer, interval, monitor, palette, liveview):
     border, good, hot, warning = palette
     now = monotonic()
     age = max(0, int(now - monitor.seen)) if monitor.seen is not None else None
+    stale = age is not None and (bool(monitor.error) or age > interval + 6)
     if monitor.error:
         connection, color = ("数据已过期" if age is not None else "连接失败"), warning
     elif age is not None and age > interval + 6:
@@ -626,6 +703,8 @@ def draw(screen, printer, interval, monitor, palette, liveview):
         connection, color = "在线", good
     write(screen, 0, 1, "bambu-status", border | curses.A_BOLD)
     name = printer.name or printer.model or printer.host
+    if age is not None:
+        connection += f" {age}s {'未更新' if stale else '前'}"
     link_metrics = [connection, name]
     if printer.model and printer.model.casefold() not in name.casefold():
         link_metrics.append(printer.model)
@@ -634,11 +713,18 @@ def draw(screen, printer, interval, monitor, palette, liveview):
     if monitor.report.get("wifi_signal"):
         link_metrics.append(f"Wi-Fi {monitor.report['wifi_signal']}")
     write(screen, 0, 16, "  ·  ".join(link_metrics), color)
-    liveview_action = "取消" if liveview.preparing else "停直播" if liveview.url else "直播"
+    if liveview.preparing:
+        liveview_action = "取消"
+    elif liveview.url:
+        liveview_action = "停直播"
+    elif source_available(liveview_address(monitor.report)):
+        liveview_action = "直播"
+    else:
+        liveview_action = "直播状态"
     shortcuts = f"v {liveview_action}   d 设备   q 退出"
     write(screen, footer, 1, shortcuts, curses.A_BOLD)
     if monitor.updated is not None:
-        metrics = [f"{monitor.updated:%H:%M:%S} 更新", f"{age}s 前"]
+        metrics = [f"{monitor.updated:%H:%M:%S} 更新"]
         if width >= 73 and monitor.query_time is not None:
             metrics.extend((f"耗时 {monitor.query_time:.1f}s", f"间隔 {interval:g}s"))
         summary = "  ·  ".join(metrics)
@@ -646,9 +732,11 @@ def draw(screen, printer, interval, monitor, palette, liveview):
         if start > text_width(shortcuts) + 3:
             write(screen, footer, start, summary, curses.A_DIM)
 
+    alerts = job_alert_rows(monitor, stale, warning)
     if height < 16 or width < 61:
-        compact_view(screen, width, footer - 1, monitor, now, palette, liveview)
-        screen.refresh()
+        compact_view(screen, width, footer - 1, monitor, now, palette, liveview, stale, alerts)
+        if refresh:
+            screen.refresh()
         return
 
     stacked = width < 96
@@ -660,27 +748,29 @@ def draw(screen, printer, interval, monitor, palette, liveview):
     right_x = left_width + gutter
     camera_width = width if stacked else right_width
     job_width = width if stacked else left_width
-    camera = camera_rows(monitor.report, liveview, camera_width - 4, palette)
-    task = job_rows(monitor, now, job_width - 4, palette, charts=True)
+    camera_title, camera = camera_rows(monitor.report, liveview, camera_width - 4, palette)
+    task = job_header_rows(monitor.report, job_width - 4, palette, stale=stale) + alerts
+    task.extend(job_detail_rows(monitor, now, job_width - 4, palette, charts=True, stale=stale))
     top_height = len(task) + len(camera) + 4 if stacked else max(len(task), len(camera)) + 2
     # Keep all links visible when the active job becomes more verbose than the terminal.
     if top_height > footer - 4:
-        compact_view(screen, width, footer - 1, monitor, now, palette, liveview)
-        screen.refresh()
+        compact_view(screen, width, footer - 1, monitor, now, palette, liveview, stale, alerts)
+        if refresh:
+            screen.refresh()
         return
 
     if stacked:
         panel(screen, 1, 0, width, len(task) + 2, "打印任务", task, border)
-        panel(screen, len(task) + 3, 0, width, len(camera) + 2, "直播地址", camera, border)
+        panel(screen, len(task) + 3, 0, width, len(camera) + 2, camera_title, camera, border)
     else:
         panel(screen, 1, 0, left_width, top_height, "打印任务", task, border)
-        panel(screen, 1, right_x, right_width, top_height, "直播地址", camera, border)
+        panel(screen, 1, right_x, right_width, top_height, camera_title, camera, border)
 
     y = 1 + top_height
     available = footer - y
     diagnostics = diagnostic_rows(monitor, warning)
-    material = material_rows(monitor, good)
     hardware_stacked = width < 74
+    material = material_rows(monitor, good, (width if hardware_stacked else right_width) - 4)
     thermal_width = width if hardware_stacked else left_width
     thermal = thermal_rows(monitor, now, thermal_width - 4, hot)
     hardware_height = (len(thermal) + len(material) + 4 if hardware_stacked
@@ -711,10 +801,40 @@ def draw(screen, printer, interval, monitor, palette, liveview):
                 prefix = "诊断  " if row == y else "      "
                 write(screen, row, 2, prefix + notice, style, width - 4)
 
+    if refresh:
+        screen.refresh()
+
+
+def draw_device_menu(screen, printer, devices, selected, border):
+    height, columns = screen.getmaxyx()
+    width = min(66, columns - 1)
+    visible = min(len(devices), max(1, height - 4))
+    first = max(0, min(selected - visible // 2, len(devices) - visible))
+    menu_height = visible + 3
+    y = max(0, (height - menu_height) // 2)
+    x = max(0, (columns - width) // 2)
+
+    for row in range(y, y + menu_height):
+        write(screen, row, x, " " * width)
+    frame(screen, y, x, width, menu_height, "设备选单", border)
+    for row, device in enumerate(devices[first:first + visible]):
+        style = curses.A_REVERSE | curses.A_BOLD if row + first == selected else 0
+        if device is None:
+            label = "配对新设备"
+        else:
+            current = device.serial == printer.serial
+            host = printer.host if current else device.host
+            name = device.name or device.model or host
+            label = f"{'当前  ' if current else ''}{name}"
+            if host != name:
+                label += f"  ·  {host}"
+        write(screen, y + 1 + row, x + 2, label, style, width - 4)
+    hint = "↑↓ 移动   Enter 选择   d 返回" if width >= 36 else "↑↓  Enter  d 返回"
+    write(screen, y + visible + 1, x + 2, hint, curses.A_DIM, width - 4)
     screen.refresh()
 
 
-def dashboard(screen, printer, interval, updates, monitor, liveview):
+def dashboard(screen, printer, interval, updates, monitor, liveview, printers):
     try:
         curses.curs_set(0)
     except curses.error:
@@ -731,6 +851,8 @@ def dashboard(screen, printer, interval, updates, monitor, liveview):
             palette[index - 1] = curses.color_pair(index)
 
     screen.timeout(250)
+    devices = (*printers, None)
+    selected = None
     while True:
         try:
             while True:
@@ -741,12 +863,29 @@ def dashboard(screen, printer, interval, updates, monitor, liveview):
             pass
         address = liveview_address(monitor.report)
         liveview.update(printer, address)
-        draw(screen, printer, interval, monitor, palette, liveview)
+        draw(screen, printer, interval, monitor, palette, liveview, refresh=selected is None)
+        if selected is not None:
+            draw_device_menu(screen, printer, devices, selected, palette[0])
         key = screen.getch()
-        if key in (ord("q"), ord("Q"), 27):
-            return "quit", printer
+        if key in (ord("q"), ord("Q"), 3):
+            return "quit", printer, None
+        if selected is not None:
+            if key in (ord("d"), ord("D"), 27):
+                selected = None
+            elif key in (curses.KEY_UP, curses.KEY_DOWN):
+                selected = (selected + (1 if key == curses.KEY_DOWN else -1)) % len(devices)
+            elif key in (curses.KEY_ENTER, 10, 13):
+                choice = devices[selected]
+                if choice is None:
+                    return "pair", printer, None
+                if choice.serial != printer.serial:
+                    return "switch", printer, choice
+                selected = None
+            continue
+        if key == 27:
+            return "quit", printer, None
         if key in (ord("d"), ord("D")):
-            return "devices", printer
+            selected = next((index for index, device in enumerate(printers) if device.serial == printer.serial), 0)
         if key in (ord("v"), ord("V")):
             if liveview.url or liveview.preparing:
                 liveview.stop()

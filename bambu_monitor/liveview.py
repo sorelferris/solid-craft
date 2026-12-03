@@ -22,6 +22,14 @@ from .go2rtc import Go2RTCError, resolve_go2rtc
 
 
 DEFAULT_PORT = 19841
+SOURCE_UNREPORTED = "设备暂未上报"
+SOURCE_DISABLED = "本地直播未开启"
+SOURCE_INVALID = "设备上报的视频地址无效"
+SOURCE_HINTS = {
+    SOURCE_UNREPORTED: "等待打印机上报直播地址后，再按 v",
+    SOURCE_DISABLED: "开启 LAN Only Liveview（打印机设置）",
+    SOURCE_INVALID: "直播地址无效，请检查打印机的本地直播设置",
+}
 PLAYER = """<!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8">
@@ -67,6 +75,10 @@ if ('MediaSource' in window || 'ManagedMediaSource' in window) {
 
 class LiveviewError(Exception):
     """The browser player could not be started."""
+
+
+def source_available(address):
+    return address.startswith(("rtsps://", "rtsp://"))
 
 
 def authority(host):
@@ -222,6 +234,7 @@ class Liveview:
         self.url = ""
         self.lan_url = ""
         self.message = ""
+        self._blocked_address = None
         self._preparation = None
         self._listeners = []
         self._process = self._directory = None
@@ -234,9 +247,11 @@ class Liveview:
     def start(self, printer, address):
         if self.url or self.preparing:
             return
-        if not address.startswith(("rtsps://", "rtsp://")):
-            self.message = ""
+        if not source_available(address):
+            self._blocked_address = address
+            self.message = SOURCE_HINTS.get(address, SOURCE_HINTS[SOURCE_INVALID])
             return
+        self._blocked_address = None
         self.message = "正在准备网页直播…"
         self._preparation = LiveviewPreparation(printer, address)
         Thread(target=self._preparation.resolve, daemon=True).start()
@@ -298,6 +313,9 @@ class Liveview:
             self.stop(f"无法启动网页直播 · {reason}")
 
     def update(self, printer, address):
+        if self._blocked_address is not None and address != self._blocked_address:
+            self._blocked_address = None
+            self.message = ""
         preparation = self._preparation
         if preparation is not None:
             if (printer, address) != (preparation.printer, preparation.address):
@@ -319,10 +337,11 @@ class Liveview:
             return
         if self._process.poll() is not None:
             self.stop("网页直播已断开，按 v 重试")
-        elif printer.host != self._host or not address.startswith(("rtsps://", "rtsp://")):
+        elif printer.host != self._host or not source_available(address):
             self.stop("打印机地址或直播状态已变化，按 v 重试")
 
     def stop(self, message=""):
+        self._blocked_address = None
         if self._preparation is not None:
             self._preparation.cancel.set()
             self._preparation = None
