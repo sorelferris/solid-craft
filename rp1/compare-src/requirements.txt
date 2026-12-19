@@ -1,0 +1,2 @@
+numpy==2.2.6
+fast-simplification==0.2.0

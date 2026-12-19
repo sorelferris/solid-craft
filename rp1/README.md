@@ -1,5 +1,9 @@
 # RP1 设计与复刻研究
 
+**[在线对比六款人形机器人](https://sorelferris.github.io/solid-craft/compare/)** · [实现与数据来源](compare-src/) · [在线研究首页](https://sorelferris.github.io/solid-craft/)
+
+对比页包含 RP1、G1、G1+、Booster T2、Open Sprite 和 Berkeley Humanoid Lite V2 Pro。可以同步操作、观察关节转轴和限位、比较末端采样空间。对比页需通过 HTTP 打开。
+
 打开 [研究首页](index.html) 可在本地浏览三维模型、成本评估、电机方案和仿真结果。
 
 | 主题 | 报告与数据 |
