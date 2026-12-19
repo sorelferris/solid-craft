@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RP1 关节选型与成本估算</title><style>
+*{box-sizing:border-box}body{background:#fcfcfa;margin:auto;color:#182a2b;font:16px/1.8 system-ui,"Noto Sans CJK SC",sans-serif;max-width:1050px;padding:42px 4% 100px}h1{font-size:clamp(25px,4vw,40px);letter-spacing:-.04em;line-height:1.25;margin:10px 0 16px}h2{font-size:23px;line-height:1.5;margin:38px 0 14px;border-top:1px solid #ccd8d4;padding-top:25px}h3{font-size:18px;margin:24px 0 10px}p,ul{margin:10px 0 14px}a{color:#056960;text-underline-offset:3px;text-decoration-color:#a0bcb9}li{margin-bottom:7px}small,.muted{color:#56716f;font-size:14px}strong{color:#044f4c}header small{font-weight:620;letter-spacing:.08em}.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.inputs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 22px}label{font-size:14px;color:#445c5a}input{background:white;border:1px solid #bacac7;border-radius:5px;padding:8px 10px;font:600 16px system-ui;width:100%;color:#162727;display:block;font-variant-numeric:tabular-nums;margin-top:4px}input:focus-visible,button:focus-visible{outline:2px solid #12736b}button{cursor:pointer;background:transparent;border:0;color:#0b665d;height:38px;width:38px;display:grid;place-items:center;border-radius:6px;flex-shrink:0}button:hover{background:#e1f3ee}.scroll{overflow:auto;margin-bottom:15px}table{font-size:14px;border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{border-bottom:1px solid #dbe5e3;padding:10px 12px;text-align:left;vertical-align:top}th{color:#455f5c;background:#f1f5f3;white-space:nowrap}td:first-child{font-weight:580;min-width:92px}#quote td:not(:first-child),#quote th:not(:first-child){text-align:right;white-space:nowrap}#quote td:first-child{min-width:240px}#quote small{display:block;font-weight:400;font-size:12px}tr.pick{background:#e3f3ee;color:#064a45}#line{font-size:17px;background:#edf5f2;padding:14px 18px;border-left:3px solid #237f71}code{font-size:.9em}details{margin:18px 0}summary{cursor:pointer;color:#156962;font-weight:600}.note{color:#825028}article table{min-width:720px}article li a{overflow-wrap:anywhere}
+@media(max-width:670px){body{padding-top:25px;font-size:15px}.inputs{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 14px}td,th{padding:8px}h2{font-size:20px}.scroll{border-right:1px solid #d6e0db}#quote td:first-child{min-width:162px}#quote{line-height:1.55}}@media print{body{background:white;font-size:11pt;padding:0;max-width:none}.scroll{overflow:visible}article table{min-width:0}td,th{font-size:9pt;padding:4px}button{display:none}tr{break-inside:avoid}h2,h3{break-after:avoid}}
+</style></head><body>
+<header><small>ROBOPARTY　/　RP1.3.4　 ·　2026.12.15</small><h1>RP1 关节选型与成本估算</h1>
+<p>按单台 24 轴、国内小批采购计算。预算优先看 <strong>8 台 8520P、2 台 6248P 和 14 台 6216P</strong>。改动肩部与髋部时，需分别核对持物能力与步态。所有替代都需要重新设计安装接口。</p></header>
+<section><div class="row"><h3>输入含税到手单价和改造增量（元）</h3><button id="reset" aria-label="恢复所有默认估值" title="恢复所有默认估值"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 1 1 2.5 8.5M3 4v6h6"/></svg></button></div>
+<div class="inputs" id="main"></div><details><summary>修改原厂、灵足、降级方案及整机参数</summary><div class="inputs" id="extra"></div></details>
+<p class="muted">初值来自历史促销、系列标价与预算假设。原厂 RMM 没有已核实的国内报价。编辑后仅本页动态表格与其下方判断更新，后文保留调研时的估算。刷新可恢复默认值。</p>
+<div class="scroll"><table id="quote"><thead><tr><th>24 轴方案与数量</th><th>关节合计</th><th>改造增量</th><th>净节省¹</th><th>整机含预留</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="line" aria-live="polite"></div>
+<small>¹ 净节省 = 同一组原厂估值 − 替代关节总价 − 改造增量，不含返工预留。整机 =（关节 + 原非关节成本 + 改造增量）×（1 + 预留比例）。同一改造预算只用于横向初筛，额外电源改版、软件与机械人工另计。表中 10010L 方案需重做通信验证。</small>
+</section><article><h2>先确定能放弃哪些性能</h2>
+<p><strong>如果目标是 24 轴行走和轻载实验，先验证 21,258 元方案。</strong> 8 台大关节保留扭矩余量，2 台肩俯仰承担伸臂负载。把两台髋偏航换成 6216P 可省 1,282 元，但额定从 20 降至 10 N·m，原有的快速转身、碰撞恢复和全身动作都要复核。若要接近原有髋偏航扭矩，预算提高到 22,540 元，改用 4 台 6248P，仍须接受转速和反驱特性变化。</p>
+<p><strong>若只用来空手行走，19,976 元可以作为压价目标。</strong> 这时两台肩俯仰也降至 6216P，省下 1,282 元。再降到 19,176 元，得把八个大关节换成 <a href="https://gitee.com/kit-miao/DM-J10010L-2EC">DM-J10010L</a>，按<a href="https://robowiki.org.cn/parts/actuator/damiao-dm-j10010l-2ec.html">单价 1,199 元</a>只再省 800 元。它的峰值仅 120 N·m，低于原模型的 140 N·m 限幅，外径增至 120 mm，手册列 CAN 1 Mbps。改大腿、腰和总线的成本很可能吞掉这 800 元。</p>
+<p><strong>若已加工原腿腰，优先保留这 14 台。</strong> 双臂 2 台 6248P 加 8 台 6216P，模组共 7,272 元。整套 24 轴模组估计 38,032 元，较原估值省 10,708 元，尚未扣除改造费。单臂 3,636 元即可验证五个位置和一整条总线。只改臂仍和下肢共用主电源，电压约束依旧存在。</p>
+<h2>关节位置与型号</h2>
+<p>按<a href="https://github.com/Roboparty/RP1_hardware/blob/936f8093f4adda0b36ef148b354b6b2378538a1e/04_BOM/RP1.3.4%20%EF%BC%88%E4%BA%94%E8%87%AA%E7%94%B1%E5%BA%A6+%E8%BF%90%E6%8E%A7%E5%A4%B4%EF%BC%89BOM%E8%A1%A8.xlsx">五自由度双臂 BOM</a>、<a href="https://github.com/Roboparty/roboparty_inference/blob/49c7872c9dbb61de4b54799569d3e91d5022f4a4/robots/rp1_24dof/robot.yaml">总线顺序</a>和<a href="https://github.com/Roboparty/ROMOMO/blob/master/README.zh-CN.md">官方模组表</a>交叉核对。扭矩均列额定 / 短时峰值，单位为 N·m。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>关节</th>
+<th style="text-align:right">数量</th>
+<th>原装及扭矩</th>
+<th>优先验证的达妙 2EC</th>
+<th style="text-align:right">扭矩</th>
+<th style="text-align:right">合计（元）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>髋俯仰、髋侧摆、膝、腰侧倾和腰旋转</td>
+<td style="text-align:right">8</td>
+<td>10062 · 44 / 160</td>
+<td><a href="https://www.mdmbot.com/index.php?c=show&amp;id=142">8520P</a></td>
+<td style="text-align:right">50 / 176</td>
+<td style="text-align:right">10,392</td>
+</tr>
+<tr>
+<td>肩俯仰</td>
+<td style="text-align:right">2</td>
+<td>8463 · 20 / 68</td>
+<td><a href="https://www.mdmbot.com/index.php?c=show&amp;id=110">6248P</a></td>
+<td style="text-align:right">30 / 97</td>
+<td style="text-align:right">2,480</td>
+</tr>
+<tr>
+<td>髋偏航</td>
+<td style="text-align:right">2</td>
+<td>8463 · 20 / 68</td>
+<td><a href="https://www.mdmbot.com/index.php?c=show&amp;id=144">6216P</a></td>
+<td style="text-align:right">10 / 45</td>
+<td style="text-align:right">1,198</td>
+</tr>
+<tr>
+<td>并联踝，每腿长短连杆各一台</td>
+<td style="text-align:right">4</td>
+<td>6562 · 10 / 35</td>
+<td>6216P</td>
+<td style="text-align:right">10 / 45</td>
+<td style="text-align:right">2,396</td>
+</tr>
+<tr>
+<td>肩侧摆、肩旋转、肘、腕</td>
+<td style="text-align:right">8</td>
+<td>6562 · 10 / 35</td>
+<td>6216P</td>
+<td style="text-align:right">10 / 45</td>
+<td style="text-align:right">4,792</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://assets.roboparty.com/web/documents/rp1/white-paper-20261026-v3/RP1_White_Paper_CN.pdf#page=9">10 月白皮书第 9 页</a>写 8463 峰值 80 N·m，<a href="https://github.com/Roboparty/ROMOMO/blob/master/modules/RMM8463/RMM8463-2E-Spec-V1.0.pdf">11 月规格图</a>写 68。上次估算沿用 80，此次按现行模组表列 68，实际批次须再确认。仿真里的 55 是控制限幅。三者不能混用。</p>
+<p>28 轴版建议先保留原来的四只 <a href="https://github.com/Roboparty/ROMOMO/tree/master/modules/EDU5552">EDU5552-2C</a>，30 轴再加两只头部模组。按每只暂估 1,500 元，优先方案的关节小计分别是 27,258 和 30,258 元，均不含灵巧手。保留原腕会在同一条臂总线上混用驱动，适配成本更高。下文仿真仅覆盖 24 轴。</p>
+<h2>报价、改造与止损点</h2>
+<ul>
+<li><a href="https://github.com/RoboWiki/RoboWiki/blob/536a974dc2f6b0d2416f3d23efbbc927f6c541a1/data/catalog/actuator/damiao.json#L952-L1059">6216P 与 6248P 的原始价格记录</a>为 2026 年 10 月 28 日的天猫优惠样本，分别为 599 元和 1,240 元。<a href="https://github.com/RoboWiki/RoboWiki/blob/536a974dc2f6b0d2416f3d23efbbc927f6c541a1/data/catalog/actuator/damiao.json#L1306-L1355">8520P 的 1,299 元记录</a>来自 11 月 7 日店铺截图。未确认单次 14 台的活动资格、运费、税票和库存。未套用竞赛赞助价。</li>
+<li><a href="https://roboparty.com/store/pre-order?product=joint-modules&amp;quantity=1">原厂询价入口</a>未找到公开人民币套价。48,740 元沿用上轮对<a href="https://aifitlab.com/collections/roboparty-romomo-motor">海外经销商</a>美元标价 492、418、345 分别乘经验系数 5 的国内估值。系数来自其他模组的国内外价格对照，误差可能较大。优先方案的关节毛差为 27,482 元，不能视为已实现节省。</li>
+<li>上次 24 轴的非关节成本为 54,393.8 元，含结构约 34,416、板卡 7,455、主备电源 2,800、线束 1,965、其他电气 1,152、标准件与吊具 1,656、台架等 4,950。假设在首次加工前改 CAD，额外按每轴 100–250 元加工及返工，再加 1,000–3,000 元改线、工装及接口件，共 3,400–9,000 元。只改手臂按 10 轴加 500–2,000 元杂费，共 1,500–4,500 元。均为预算假设。已有 CNC 件报废、重做主电源、人工和重新训练另计。</li>
+<li>优先方案的关节加改造费共 <strong>24,658–30,258 元</strong>。因此如果原厂 24 只整套到手价不超过约 2.47 万元，就优先原厂。高于 3.03 万元才有明显的硬件差价可覆盖改造，仍要看投入工时。两者之间以实际改造报价决定。</li>
+<li>原非关节成本保持不变，加 15% 预留，空手、优先、4 台 6248P 三档整机约为 <strong>8.94–9.59 万、9.09–9.74 万、9.24–9.88 万元</strong>。取改造中值 6,200 元，优先组合为 94,130 元。若 6216P 实价 799 元，整机变 97,350 元，若 999 元则为 100,570 元。<a href="https://roboparty.com/activities/rp1seed">官方种子内测价</a>为 99,000 元，面向大陆限额审核，未确认当前可得。用这个价格比较，改造支出 6,200 元时 6216P 单价上限约 901 元，支出 9,000 元时降至约 701 元。</li>
+</ul>
+<h2>机械和电控改在哪里</h2>
+<p>对照<a href="https://github.com/Roboparty/RP1_hardware/tree/936f8093f4adda0b36ef148b354b6b2378538a1e/01_Mechanic/02_Manufacturing/01_CNC/Common">官方加工 STEP</a>的圆柱面、原装输出端图和达妙 2D 图。外形均为直径 × 长度，PCD 是螺孔中心所在圆的直径，单位 mm。这里只检查了局部尺寸，没有做改版整机干涉、强度或疲劳验证。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>原装 → 替代</th>
+<th>外形变化</th>
+<th>输出端孔位变化</th>
+<th>需重做的部位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/Roboparty/ROMOMO/blob/master/modules/RMM10062/RMM10062-2E-Spec-V1.0.pdf">10062</a> → <a href="https://gitee.com/kit-miao/DM-J8520P-2EC">8520P</a></td>
+<td>100×61.7 → 90×70</td>
+<td>6×M5，PCD 58 → 50.4</td>
+<td>M239 髋抱箍、M666 大腿抱箍等有 Φ100 面。厚度多 8.3，需保关节轴线。后盖 M4 孔不宜承载</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Roboparty/ROMOMO/blob/master/modules/RMM8463/RMM8463-2E-Spec-V1.0.pdf">8463</a> → <a href="https://gitee.com/kit-miao/DM-J6248P-2EC">6248P</a></td>
+<td>84×63 → 76×62.5</td>
+<td>6×M4，PCD 42 → 25</td>
+<td>M342 肩抱箍可见 Φ84.5 / 80.5 阶梯面，重画定位和走线。未确认新件有贯通孔</td>
+</tr>
+<tr>
+<td>8463 → 6216P</td>
+<td>84×63 → 67×62.5</td>
+<td>6×M4，PCD 42 → 6×M3，PCD 33.6</td>
+<td>两侧髋偏航都要改法兰、定位与承载，校核髋部轴承和紧固件</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Roboparty/ROMOMO/blob/master/modules/RMM6562/RMM6562-2E-Spec-V1.0.pdf">6562</a> → <a href="https://gitee.com/kit-miao/dm-j6216-p-2-ec">6216P</a></td>
+<td>65×61.2 → 67×62.5</td>
+<td>6×M4，PCD 32 → 6×M3，PCD 33.6</td>
+<td>M640 有 Φ65 / 61 阶梯面，M447 / 448 小腿也有 Φ65 面。直径增大，套筒解决不了。并联踝还需复核双电机间隙、摇臂和连杆几何</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>速度和重量。</strong> 8520P、6248P、6216P 的额定 / 空载转速依次为 120 / 124、40 / 115、200 / 260 rpm。原厂 10062、8463、6562 标称额定 / 峰值分别为 80 / 130、60 / 155、60 / 200 rpm。尤其 6248P 从原来的 20 比 1 减速变为 48 比 1，额定转速降了三分之一。空载和带载条件要分开看。三款重约 1,392、660、740 g。优先组合总重 22.816 kg，按白皮书原件 1,196、780、530 g 增约 3.77 kg，按新表原件重量上界增至少约 3.30 kg。未计支架、法兰、线材差值。</p>
+<p><strong>供电。</strong> <a href="https://roboparty.com/contact#faq-heading">RP1 现款电池答疑</a>给出 13S2P、46.8 V、6 Ah、限充 54 V 和最大持续 30 A。三款达妙手册均列正常工作 24–48 V、最高工作 54 V。电池充满时可能已经触及上限，过压保护设置值不能当作持续工作上限。下单前核实实际母线、回馈吸收能力、BMS 高电量下允许回充电流，以及减速和急停时的测量数据。未验证前不把它视为可共用原电池的方案。6216P 手册图只画一个 XT30(2+2) 接口，若原机需要双口串联，须重做分支及线束。</p>
+<p>手册依据为<a href="https://gitee.com/kit-miao/dm-j6216-p-2-ec/blob/master/%E8%AF%B4%E6%98%8E%E4%B9%A6/DM-J6216P-2EC%20%E5%87%8F%E9%80%9F%E7%94%B5%E6%9C%BA%E8%AF%B4%E6%98%8E%E4%B9%A6V1.5%202026-10-26.pdf">6216P V1.5</a>、<a href="https://gitee.com/kit-miao/DM-J6248P-2EC/blob/master/%E8%AF%B4%E6%98%8E%E4%B9%A6/DM-J6248P-2EC%E5%87%8F%E9%80%9F%E7%94%B5%E6%9C%BA%E8%AF%B4%E6%98%8E%E4%B9%A6%20V1.4--2026-11-18.pdf">6248P V1.4</a>、<a href="https://gitee.com/kit-miao/DM-J8520P-2EC/blob/master/%E8%AF%B4%E6%98%8E%E4%B9%A6/DM-J8520P-2EC%20%E5%87%8F%E9%80%9F%E7%94%B5%E6%9C%BA%E8%AF%B4%E6%98%8E%E4%B9%A6V1.2%202026-11-18.pdf">8520P V1.2</a>。</p>
+<p><strong>通信。</strong> <a href="https://github.com/Roboparty/roboparty_inference/blob/49c7872c9dbb61de4b54799569d3e91d5022f4a4/robots/rp1_24dof/robot.yaml">原配置</a>按 7、7、5、5 分四路 CAN FD，<a href="https://github.com/Roboparty/roboparty_inference/blob/49c7872c9dbb61de4b54799569d3e91d5022f4a4/src/robot_interface.cpp#L88-L108">初始化代码</a>按总线选择厂商、按电机选择型号。整臂替换比在同一总线混装两种协议更简单。<a href="https://github.com/Roboparty/roboparty_motors/blob/015ebe2340d9dfea4e1ddfa2c278378514ae584b/src/drivers/dm/dm_motor_driver.cpp#L7-L10">现有达妙驱动表</a>只有 4340P 与 10010L 两组参数。三款新型号都要核对量程、方向、零位、反馈 ID、丢帧与故障处理，并验证原循环周期下的总线负载。不要沿用原机零偏和增益直接上电行走。</p>
+<p>建议只用 3D 打印做无载占位件、对孔工装、线夹和护盖。首版承载抱箍、定位法兰、摇臂和轴承座仍按金属方案核算。</p>
+<h2>用公开步态做负荷筛查</h2>
+<p>使用 <a href="https://github.com/Roboparty/RP1_description/blob/93cf6cd84316be6446e8f04e9013b4c0f6c40e45/mjcf/robot_24dof.xml">24 轴 MJCF</a>、<a href="https://github.com/Roboparty/roboparty_inference/tree/49c7872c9dbb61de4b54799569d3e91d5022f4a4/robots/rp1_24dof">默认配置和 ONNX</a>及<a href="https://github.com/Roboparty/roboparty_inference/blob/49c7872c9dbb61de4b54799569d3e91d5022f4a4/src/utils/decouple_rp1.cpp">踝关节机构参数</a>，独立搭建平地测试。MuJoCo 4.1.0，ONNX Runtime 1.32.0，物理步长 2 ms，策略 50 Hz。用原碰撞体、原 PD 和动作缩放，移除视觉网格，加入水平地面。初始姿态按默认角，前 1 秒指令为零，随后 0.7 秒升至目标。每段独立 10 秒，统计后 8 秒。</p>
+<p>原机、三种方案各自仅改质量及限幅、三种方案再估计电机折算惯量，共 7 组模型 × 8 个指令。每组有两个前行、侧行、转弯、倒退、两个斜向转弯和一个斜向平移。均完成 10 秒，未触发基座高度低于 0.4 m 或朝上分量低于 0.5 的中止条件。<strong>这不表示每个指令都跟踪成功</strong>。例如优先方案加入折算惯量后，前进 0.6 m/s 指令共前移约 4.44 m，0.3 m/s 指令只移约 0.07 m，原模型在后者也几乎不动。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>优先组合 · 含折算惯量情景</th>
+<th style="text-align:right">最重单侧 8 秒 RMS（N·m）</th>
+<th style="text-align:right">最大绝对扭矩（N·m）</th>
+<th style="text-align:right">最大转速（rpm）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>髋俯仰</td>
+<td style="text-align:right">12.79</td>
+<td style="text-align:right">32.65</td>
+<td style="text-align:right">27.65</td>
+</tr>
+<tr>
+<td>髋侧摆</td>
+<td style="text-align:right">29.13</td>
+<td style="text-align:right">69.93</td>
+<td style="text-align:right">15.81</td>
+</tr>
+<tr>
+<td>髋偏航</td>
+<td style="text-align:right">7.63</td>
+<td style="text-align:right">19.98</td>
+<td style="text-align:right">45.79</td>
+</tr>
+<tr>
+<td>膝</td>
+<td style="text-align:right">13.61</td>
+<td style="text-align:right">42.17</td>
+<td style="text-align:right">57.77</td>
+</tr>
+<tr>
+<td>长连杆踝电机</td>
+<td style="text-align:right">7.27</td>
+<td style="text-align:right">26.27</td>
+<td style="text-align:right">66.21</td>
+</tr>
+<tr>
+<td>短连杆踝电机</td>
+<td style="text-align:right">11.75</td>
+<td style="text-align:right">25.78</td>
+<td style="text-align:right">66.28</td>
+</tr>
+<tr>
+<td>腰侧倾</td>
+<td style="text-align:right">10.00</td>
+<td style="text-align:right">29.13</td>
+<td style="text-align:right">17.01</td>
+</tr>
+<tr>
+<td>腰旋转</td>
+<td style="text-align:right">3.00</td>
+<td style="text-align:right">8.97</td>
+<td style="text-align:right">2.94</td>
+</tr>
+<tr>
+<td>肩俯仰，行走摆臂</td>
+<td style="text-align:right">4.30</td>
+<td style="text-align:right">11.61</td>
+<td style="text-align:right">34.75</td>
+</tr>
+</tbody>
+</table></div>
+<p>每列分别取最大值，扭矩与转速峰值未必同时发生。RMS 是均方根扭矩，只作为发热筛查。踝部用逆运动学雅可比矩阵换算电机速度，用逆转置换算扭矩，核对两端理想机械功率相等。原模型踝轴 64 N·m 限幅不能直接分配给每颗电机。</p>
+<ul>
+<li><strong>先验证踝部。</strong> 右踝短连杆在前进 0.6 m/s、横向 0.4 m/s、转弯 0.8 rad/s 联合指令下最重。原机约 11.62 N·m，优先方案按两种惯量假设约 11.75–11.78 N·m，均高于电机标称 10。8 秒数据不足以推断过热。必须核实近堵转持续力矩、温升、散热和允许占空比。不要从峰值 45 推断连续能力。</li>
+<li><strong>其次验证肩俯仰。</strong> 左臂肩俯仰、肘关节各设为 −90°，腕关节中心约在肩前方 34.4 cm，假设载荷作用点在肩前 50 cm。原模型空臂约 7.03 N·m，替代件增重集中放在相应轴心后约 8.50 N·m。加 1 kg 约 13.39 N·m，加 3 kg 约 23.16 N·m。把增重分布在父连杆上时，1 kg 结果约 13.18 N·m。两种算法均超过 6216P 额定。6248P 在此姿态有更大的标称余量，仍需核对连续堵转能力。这里没有给整臂额定负载作保证。</li>
+<li><strong>髋偏航降档只适合有限动作。</strong> 该轴两种情景的最重 RMS 约 7.34–7.63 N·m，仅覆盖列出的平地指令。如需快速转身、抗冲击或跌倒恢复，先保留原方案，取得对应动作负荷谱后再决定。</li>
+<li><strong>误差来源。</strong> 原模型质量 39.109 kg，按白皮书名义质量差在关节位置增减点质量，并用平行轴定理修正相邻连杆。优先方案约 42.877 kg。另用<a href="https://github.com/RoboWiki/RoboWiki/blob/536a974dc2f6b0d2416f3d23efbbc927f6c541a1/data/catalog/actuator/damiao.json">第三方转子惯量记录</a>乘减速比平方做敏感性分析，踝按原模型双倍折算近似。髋偏航或肩俯仰降档时把该轴原 55 限幅降到 45，其余沿用模型限幅。未建模新法兰和外形干涉、实机传动间隙、转矩转速包线、热降额、电压跌落、通信时延或回生。属于离线初筛，未进行实机验证。</li>
+</ul>
+<h2>其他国内选项</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>候选</th>
+<th style="text-align:right">可核价格</th>
+<th>结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/RobStride/Product_Information/blob/943682897b11f7b89f1886e9abf81b0587ec679d/%E7%81%B5%E8%B6%B3%E6%97%B6%E4%BB%A3RS%E7%B3%BB%E5%88%97%E4%BA%A7%E5%93%81%E8%A7%84%E6%A0%BC%E4%BB%8B%E7%BB%8D%282026.12.08%29.pdf">灵足 RS03 / RS10P</a></td>
+<td style="text-align:right">999 / 859 元</td>
+<td>双臂 2 + 8 共 8,870 元。若 6216P 超过约 799 元且 6248P 仍为 1,240 元，这组臂电机才开始有裸价优势。RS10P 轻至约 460 g，峰值 42，但旋转额定 14、堵转额定 9.5，空载 125 rpm 低于原臂模型的 150</td>
+</tr>
+<tr>
+<td>灵足 RS04 / RS03 / RS06</td>
+<td style="text-align:right">1,199 / 999 / 849 元</td>
+<td>8 + 4 + 12 共 23,776 元。RS04 峰值 120，直径 120，不优先。RS06 空载快但外廓大。<a href="https://github.com/RobStride/Product_Information/tree/943682897b11f7b89f1886e9abf81b0587ec679d/%E4%BA%A7%E5%93%81%E8%B5%84%E6%96%99/CANFD">CAN FD STEP</a>中四款中心轴线均碰到实体，需重规划走线。系列标价有待核实 FD 批次和税费</td>
+</tr>
+<tr>
+<td><a href="https://www.unitree.com/cn/IM6014/">宇树 IM6014</a></td>
+<td style="text-align:right"><a href="https://www.yfbzb.com/winbid/detail/20261207_654500330.html">赛事采购 750 元</a></td>
+<td>Φ65×60，535 g。8 台加两只通信转接器案例为 6,296 元。需 RS485，未确认个人同价或 48 V 下持续扭矩。优惠不外推到整机</td>
+</tr>
+<tr>
+<td><a href="https://www.hightorque.cn/product?id=1854">高擎 HTDW-6036-02-CNE</a></td>
+<td style="text-align:right"><a href="https://robowiki.org.cn/parts/actuator/high-torque-robotics-htdw-6036-02-cne.html">赛事支持 450 元</a></td>
+<td>24 V 额定，60 / 80 rpm，堵转扭矩不能当持续扭矩。未见同价普购与 48 V 热平衡证据</td>
+</tr>
+</tbody>
+</table></div>
+<h2>下单次序</h2>
+<ol>
+<li>先拿两份可比较的到手价。原厂询 8 / 4 / 12 台套价，达妙询 8 / 2 / 14 台价，锁定 2EC、CAN FD、固件版本、连接器和批次图纸。单列满电与制动工况，确认供电可行后再投入加工。</li>
+<li>优先验证同一条腿的并联踝。两台 6216P 共 1,198 元，试装长短连杆和走线，并在隔离台架核验限位、热稳态和回馈。若同时买一台 8520P 和一台 6248P，四台共 <strong>3,737 元</strong>，覆盖三种驱动。工装、仪器和加工另计。</li>
+<li>通过后再做单腿或单臂。单腿 3 × 8520P + 3 × 6216P 共 <strong>5,694 元</strong>，不含腰。优先方案双腿加腰 13,986 元，双臂 7,272 元。样件合格后可计入整机，避免重复采购。</li>
+</ol>
+</article>
+<script>
+const specs=[['a','8520P',1299],['b','6248P',1240],['c','6216P',599],['d','全换改造增量',6200],['big','RMM10062',2460],['mid','RMM8463',2090],['sm','RMM6562',1725],['l','DM 10010L',1199],['r3','灵足 RS03',999],['r10','灵足 RS10P',859],['arms','仅换臂改造增量',3000],['base','原非关节成本',54393.8],['pct','返工预留（%）',15],['cap','整机比较价',99000]];
+const el=id=>document.getElementById(id), money=n=>Math.round(n).toLocaleString('zh-CN');
+specs.forEach(([id,label,v],i)=>{const field=document.createElement('label');field.textContent=label;const x=document.createElement('input');x.type='number';x.min='0';x.step='any';x.value=v;x.id=id;x.addEventListener('input',calc);field.append(x);el(i<4?'main':'extra').append(field)});
+function calc(){
+ if(specs.some(([id])=>!el(id).value||!el(id).validity.valid)){el('line').textContent='请填入完整的非负数。';el('rows').innerHTML='';return}
+ const [a,b,c,d,big,mid,sm,l,r3,r10,arms,base,pct,cap]=specs.map(([id])=>Number(el(id).value)),k=1+pct/100;
+ const orig=8*big+4*mid+12*sm,leg=8*big+2*mid+4*sm;
+ const data=[['原厂基准','8 × 10062 · 4 × 8463 · 12 × 6562',orig,0],['优先验证','8 × 8520P · 2 × 6248P · 14 × 6216P',8*a+2*b+14*c,d],['空手行走','8 × 8520P · 16 × 6216P',8*a+16*c,d],['增强髋偏航扭矩','8 × 8520P · 4 × 6248P · 12 × 6216P',8*a+4*b+12*c,d],['大关节降级 · 不建议','8 × 10010L · 16 × 6216P',8*l+16*c,d],['只换双臂 · 达妙','保留腿腰 · 2 × 6248P · 8 × 6216P',leg+2*b+8*c,arms],['只换双臂 · 灵足','保留腿腰 · 2 × RS03 · 8 × RS10P',leg+2*r3+8*r10,arms]];
+ el('rows').innerHTML=data.map(([name,n,t,f],i)=>'<tr class="'+(i===1?'pick':'')+'"><td>'+name+'<small>'+n+'</small></td><td>'+money(t)+'</td><td>'+money(f)+'</td><td>'+money(orig-t-f)+'</td><td><b>'+money((t+f+base)*k)+'</b></td></tr>').join('');
+ const left=cap/k-base-8*a-2*b-d,gap=(left-14*c)*k;
+ el('line').innerHTML='优先方案比 '+money(cap)+' 元的整机参考价'+(gap>=0?'低 ':'高 ')+'<strong>'+money(Math.abs(gap))+' 元</strong>。'+(left>=0?'其他价格不动，6216P 每台至多 <strong>'+money(Math.floor(left/14))+' 元</strong> 才可控制在参考价以内。':'即使 6216P 免费也会超出参考价。');
+}
+el('reset').onclick=()=>{specs.forEach(([id,,v])=>el(id).value=v);calc()};calc()
+</script></body></html>

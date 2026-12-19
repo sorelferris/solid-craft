@@ -1,4 +1,14 @@
-# RoboParty RP1 三维结构浏览器
+# RP1 设计与复刻研究
+
+打开 [研究首页](index.html) 可在本地浏览三维模型、成本评估、电机方案和仿真结果。
+
+| 主题 | 报告与数据 |
+|---|---|
+| 复刻成本 | [评估报告](cost/RP1-review.md) · [国内采购和加工预算](cost/RP1-CN-20261215.xlsx) |
+| 电机替换 | [方案对比](motors/RP1-motors.html) · [负载数据](motors/RP1-loads.csv) · [离线筛查包](motors/RP1-offline.zip) |
+| 仿真 | [交互回放](simulation/RP1-simulation.html) · [视频](simulation/RP1-replay.mp4) · [复现实验包](simulation/RP1-sim-kit.zip) |
+
+## RoboParty RP1 三维结构浏览器
 
 下载 [RP1-Explorer.html](RP1-Explorer.html)，用支持 WebGL 2 的浏览器打开即可离线查看。GitHub 页面只提供文件下载。打开模型后，拖动旋转，滚轮缩放，双击聚焦。
 
