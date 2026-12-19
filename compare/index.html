@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f3f6fb" />
+    <meta
+      name="description"
+      content="并排操控六款人形机器人，观察髋肩转轴、关节限位、运动轨迹与末端可达空间。"
+    />
+    <title>人形机器人对比 · Solid Craft</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header>
+      <a id="home" href="../" aria-label="返回 RP1 研究首页"
+        ><span id="brand"></span><b>人形机器人对比</b></a
+      >
+      <nav aria-label="对比方式"></nav>
+      <div id="system" class="tools"></div>
+    </header>
+    <main>
+      <div id="workbench">
+        <div id="pair">
+          <section class="pane a" aria-label="机型 A">
+            <div class="picker"></div>
+            <div class="stage" tabindex="0">
+              <canvas></canvas><svg class="overlay" aria-hidden="true"></svg>
+              <div class="load">载入模型…</div>
+            </div>
+            <div class="status"></div>
+          </section>
+          <section class="pane b" aria-label="机型 B">
+            <div class="picker"></div>
+            <div class="stage" tabindex="0">
+              <canvas></canvas><svg class="overlay" aria-hidden="true"></svg>
+              <div class="load">载入模型…</div>
+            </div>
+            <div class="status"></div>
+          </section>
+          <div id="swap"></div>
+        </div>
+        <div id="toolbar">
+          <div class="tools" id="views"></div>
+          <div class="tools" id="tools"></div>
+        </div>
+        <div id="dock"></div>
+      </div>
+      <aside aria-label="关节与动作设置"><div id="panel"></div></aside>
+    </main>
+    <section id="specs" hidden></section>
+    <dialog><div id="help"></div></dialog>
+    <div id="tip" role="tooltip"></div>
+    <div id="notice" role="status"></div>
+    <script>
+      if (location.protocol === 'file:')
+        document
+          .querySelectorAll('.load')
+          .forEach(
+            (e) =>
+              (e.innerHTML =
+                '<a href="https://sorelferris.github.io/solid-craft/compare/">请打开在线版或使用本地 HTTP 服务</a>'),
+          )
+    </script>
+    <script src="app.js" defer></script>
+  </body>
+</html>
